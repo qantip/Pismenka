@@ -33,6 +33,9 @@ header{width:100%;display:flex;justify-content:space-between;align-items:center;
 @keyframes pop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
 
 
+#fresh{position:fixed;inset:0;z-index:5;background:#fffbea;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;animation:pop .4s ease-out}
+#freshTitle{font-size:2rem;font-weight:900}
+#freshChar{font-size:min(60vw,50vh);font-weight:900;line-height:1;color:#e85d5d;-webkit-text-stroke:6px #1d2340;paint-order:stroke fill}
 .confetti{position:fixed;top:-12px;width:10px;height:16px;pointer-events:none;animation:fall 1.4s ease-in forwards;z-index:6}
 @keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
 

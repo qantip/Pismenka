@@ -8,3 +8,14 @@ Obrázky z openclipart.org, licence CC0 (volné dílo). Upraveno: odstraněna me
 - drak.svg – https://openclipart.org/detail/100993
 - chaloupka.svg – https://openclipart.org/detail/17709
 - zamek-v-oblacich.svg – https://openclipart.org/detail/230996
+- pernikova-chaloupka.svg – https://openclipart.org/detail/23381
+- karkulka.svg – https://openclipart.org/detail/163771
+- trpaslik.svg – https://openclipart.org/detail/189841
+- princezna.svg – https://openclipart.org/detail/166659
+- sova.svg – https://openclipart.org/detail/168871
+- poklad.svg – https://openclipart.org/detail/122029
+- piratska-lod.svg – https://openclipart.org/detail/16832
+- kouzelna-fazole.svg – https://openclipart.org/detail/20020
+- elf.svg – https://openclipart.org/detail/166834
+- medved.svg – https://openclipart.org/detail/17702
+- carodej.svg – https://openclipart.org/detail/177846

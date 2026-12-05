@@ -2,7 +2,8 @@ const $ = s => document.querySelector(s);
 const { SETS } = Core;
 const KEY = 'pismenka-v1';
 // Omalovánky na pozadí (img/*.svg, CC0 z openclipart.org): každá správná odpověď vybarví jednu část.
-const PICTURES = ['zamek', 'hribek', 'jednorozec', 'zabi-princ', 'vila', 'drak', 'chaloupka', 'hrad', 'zamek-v-oblacich'];
+const PICTURES = ['zamek', 'pernikova-chaloupka', 'hribek', 'karkulka', 'jednorozec', 'trpaslik', 'zabi-princ', 'princezna',
+  'vila', 'drak', 'sova', 'chaloupka', 'poklad', 'hrad', 'piratska-lod', 'kouzelna-fazole', 'elf', 'medved', 'carodej', 'zamek-v-oblacich'];
 const PIECES = 10;   // nejvýš tolik částí na obrázek
 const NOVOICE = 'Chybí nahrávka i český hlas. Nahraj zvuk v nastavení (podrž ⚙).';
 
@@ -38,14 +39,28 @@ const setUrl = (k, blob) => { if (urls.has(k)) URL.revokeObjectURL(urls.get(k));
 const loadRecs = () => Promise.all([idb(false, s => s.getAllKeys()), idb(false, s => s.getAll())])
   .then(([ks, vs]) => ks.forEach((k, i) => setUrl(k, vs[i]))).catch(() => {});
 
-function playUrl(url) {
+// Zvuky jdou za sebou ve frontě, nikdy přes sebe; stopAudio() zruší přehrávaný i čekající.
+let chain = Promise.resolve(), audioGen = 0, current = null;
+function queue(job) {
+  const gen = audioGen;
+  return chain = chain.then(() => gen === audioGen ? job() : undefined).catch(() => {});
+}
+function stopAudio() {
+  audioGen++;
+  if (current) current();
+  window.speechSynthesis && speechSynthesis.cancel();
+}
+function playOne(url) {
   return new Promise(res => {
     const a = new Audio(url);
-    const t = setTimeout(res, 6000);
-    a.onended = a.onerror = () => { clearTimeout(t); res(); };
-    a.play().catch(() => { clearTimeout(t); res(); });
+    const end = () => { clearTimeout(t); current = null; a.pause(); res(); };
+    const t = setTimeout(end, 60000);   // pojistka, kdyby nahrávka nikdy neskončila
+    current = end;
+    a.onended = a.onerror = end;
+    a.play().catch(end);
   });
 }
+const playUrl = url => queue(() => playOne(url));
 
 function speak(text) {
   return new Promise(res => {
@@ -54,8 +69,10 @@ function speak(text) {
     if (!voice) return res(false);
     const u = new SpeechSynthesisUtterance(text);
     u.voice = voice; u.lang = 'cs-CZ'; u.rate = 0.85;
-    const t = setTimeout(() => res(true), 4000);
-    u.onend = u.onerror = () => { clearTimeout(t); res(true); };
+    const end = () => { clearTimeout(t); current = null; res(true); };
+    const t = setTimeout(end, 8000);
+    current = () => { speechSynthesis.cancel(); end(); };
+    u.onend = u.onerror = end;
     speechSynthesis.cancel(); speechSynthesis.speak(u);
   });
 }
@@ -74,10 +91,10 @@ function clip(kind) {
 }
 
 // Znak: nejdřív vlastní nahrávka, jinak český hlas.
-async function sayItem(m, i) {
+function sayItem(m, i) {
   const url = urls.get(recKey(m, i.c));
   if (url) return playUrl(url);
-  if (!(await speak(i.say))) msg(NOVOICE);
+  return queue(async () => { if (!(await speak(i.say))) msg(NOVOICE); });
 }
 
 let shownScene = -1, parts = [], total = PIECES;   // total = počet částí aktuálního obrázku
@@ -239,9 +256,23 @@ async function success() {
   // hotový obrázek má vlastní hlášky; když žádné nejsou, zazní pochvala
   await clip(finished && hasClip('done') ? 'done' : 'good');
   if (mine !== session) return;
-  if (fresh) { msg('Nový znak: ' + fresh.c); confetti(); await clip('fresh'); }
+  if (fresh) await showFresh(fresh);
   if (mine !== session) return;
   setTimeout(() => mine === session && next(), finished ? 3000 : 900);
+}
+
+// Nový znak: přes celou obrazovku, hláška a vyslovení; pokračuje po doznění (nebo ťuknutím).
+function showFresh(f) {
+  const box = $('#fresh'), mine = session;
+  $('#freshChar').textContent = f.c;
+  $('#freshTitle').textContent = mode === 'letters' ? 'Nové písmenko!' : 'Nové číslo!';
+  box.hidden = false; confetti();
+  return new Promise(res => {
+    const close = () => { box.onclick = null; box.hidden = true; res(); };
+    box.onclick = () => { stopAudio(); close(); };
+    clip('fresh').then(() => sayItem(mode, f))
+      .then(() => setTimeout(() => !box.hidden && mine === session && close(), 1200));
+  });
 }
 
 function confetti() {
@@ -350,7 +381,7 @@ document.querySelectorAll('.choice').forEach(b => b.onclick = () => {
   $('#opts').replaceChildren(); msg('');
   clip('start').then(() => mine === session && next());
 });
-$('#back').onclick = () => { session++; done = true; window.speechSynthesis && speechSynthesis.cancel(); show('home'); };
+$('#back').onclick = () => { session++; done = true; stopAudio(); $('#fresh').hidden = true; show('home'); };
 $('#say').onclick = () => item && sayItem(mode, item);
 
 let hold;
