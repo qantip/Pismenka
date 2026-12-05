@@ -1,0 +1,6 @@
+# nahrávky hlasu se do repozitáře nedávají
+*.webm
+*.ogg
+*.mp3
+*.wav
+*.m4a

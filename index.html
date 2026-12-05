@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#3b6fd8">
+<title>Písmenka</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg id="scene" viewBox="0 0 400 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
+<section id="home" class="screen">
+  <h1>Písmenka</h1>
+  <p class="sub">Poslouchej a vyber správné písmenko nebo číslo.</p>
+  <button class="choice" data-mode="letters">Písmenka</button>
+  <button class="choice alt" data-mode="numbers">Čísla</button>
+  <div class="progress"></div>
+  <button id="gear" aria-label="Pro rodiče (podržet)">⚙</button>
+  <p class="hint">Pro rodiče: podrž ozubené kolečko.</p>
+</section>
+
+<section id="game" class="screen" hidden>
+  <header><button id="back" aria-label="Zpět">←</button><div class="progress"></div></header>
+  <button id="say" aria-label="Přehrát znovu">🔊</button>
+  <p id="msg" aria-live="polite"></p>
+  <div id="opts"></div>
+</section>
+
+<section id="parent" class="screen" hidden>
+  <header><button id="pback" aria-label="Zpět">←</button><h2>Pro rodiče</h2></header>
+  <h2>Nahrávky</h2>
+  <p class="sub">● nahrát (znovu ● ukončí), ▶ přehrát, 🗑 smazat. Bez nahrávky mluví hlas počítače.</p>
+  <div id="recs"></div>
+  <h2>Skóre</h2>
+  <div id="stats"></div>
+  <div class="row">
+    <button id="export">Zálohovat skóre</button>
+    <label class="btn">Obnovit<input id="import" type="file" accept=".json" hidden></label>
+    <button id="reset">Smazat pokrok</button>
+  </div>
+</section>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
