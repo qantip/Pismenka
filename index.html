@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<svg id="scene" viewBox="0 0 400 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
+<div id="scene" aria-hidden="true"><img id="sceneBase" alt=""><svg id="sceneTop"></svg></div>
 <section id="home" class="screen">
   <h1>Písmenka</h1>
   <p class="sub">Poslouchej a vyber správné písmenko nebo číslo.</p>
@@ -30,7 +30,10 @@
 
 <section id="parent" class="screen" hidden>
   <header><button id="pback" aria-label="Zpět">←</button><h2>Pro rodiče</h2></header>
-  <h2>Nahrávky</h2>
+  <h2>Hlášky</h2>
+  <p class="sub">Po odpovědi zazní náhodně jedna z nahraných hlášek. Bez hlášek je ticho.</p>
+  <div id="clips"></div>
+  <h2>Písmenka a čísla</h2>
   <p class="sub">● nahrát (znovu ● ukončí), ▶ přehrát, 🗑 smazat. Bez nahrávky mluví hlas počítače.</p>
   <div id="recs"></div>
   <h2>Skóre</h2>
