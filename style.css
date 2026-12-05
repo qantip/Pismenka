@@ -14,7 +14,7 @@ button:disabled{opacity:.35;cursor:default}
 .hint{font-size:.75rem;background:#fffc;border-radius:8px;padding:2px 8px}
 header{width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px}
 #scene{position:fixed;inset:0;z-index:-1;background:linear-gradient(#e6f4ff,#fff8ec)}
-#scene img,#scene svg{position:absolute;left:3%;top:24%;width:94%;height:52%;object-fit:contain}
+#scene img,#scene svg,#scene canvas{position:absolute;left:3%;top:24%;width:94%;height:52%;object-fit:contain}
 #sceneBase{filter:grayscale(1);opacity:.35}
 #sceneTop .on{animation:fade 1s}
 @keyframes fade{from{opacity:.15}}
@@ -48,3 +48,10 @@ header{width:100%;display:flex;justify-content:space-between;align-items:center;
 .rec b{font-size:1.4rem}.rec button{padding:4px 12px}.rec small{opacity:.7}
 .rec .r{color:#e03131}.rec .r.on{background:#e03131;color:#fff}
 .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+#pics{width:100%;max-width:440px;display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+#pics figure{position:relative;background:#fff;border:3px solid #1d2340;border-radius:14px;padding:4px}
+#pics figure.now{border-color:#e03131;box-shadow:0 0 0 3px #ffd23f}
+#pics img{display:block;width:100%;aspect-ratio:1;object-fit:contain;cursor:pointer}
+#pics .d{position:absolute;top:-8px;right:-8px;padding:0 6px;font-size:.9rem}
+#picUrl{font:inherit;flex:1;min-width:0;max-width:320px;border:3px solid #1d2340;border-radius:12px;padding:6px 10px;user-select:text}
+.check{font-weight:800;display:flex;gap:8px;align-items:center}.check input{width:22px;height:22px}

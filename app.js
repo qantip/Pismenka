@@ -1,14 +1,15 @@
 const $ = s => document.querySelector(s);
 const { SETS } = Core;
 const KEY = 'pismenka-v1';
-// Omalovánky na pozadí (img/*.svg, CC0 z openclipart.org): každá správná odpověď vybarví jednu část.
+// Omalovánky na pozadí (img/*.svg, CC0 z openclipart.org) a vlastní obrázky rodičů (jen v zařízení):
+// každá správná odpověď vybarví jednu část.
 const PICTURES = ['zamek', 'pernikova-chaloupka', 'hribek', 'karkulka', 'jednorozec', 'trpaslik', 'zabi-princ', 'princezna',
   'vila', 'drak', 'sova', 'chaloupka', 'poklad', 'hrad', 'piratska-lod', 'kouzelna-fazole', 'elf', 'medved', 'carodej', 'zamek-v-oblacich'];
 const PIECES = 10;   // nejvýš tolik částí na obrázek
 const NOVOICE = 'Chybí nahrávka i český hlas. Nahraj zvuk v nastavení (podrž ⚙).';
 
 // starší zálohy nemají omalovánky
-const fix = d => Object.assign(d, { scene: (d.scene || 0) % PICTURES.length, painted: Math.min(d.painted || 0, PIECES) });
+const fix = d => Object.assign(d, { scene: d.scene || 0, painted: Math.min(d.painted || 0, PIECES) });
 let data = load();
 let mode = 'letters', item = null, tries = 0, done = false, session = 0;
 window.speechSynthesis && speechSynthesis.getVoices(); // Chrome načítá hlasy líně
@@ -22,7 +23,7 @@ function load() {
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {} }
 
-// --- Nahrávky: IndexedDB, klíč "letters:A" -> Blob ---
+// --- Nahrávky a vlastní obrázky: IndexedDB, klíč "letters:A" / "fb:good:…" / "pic:…" -> Blob ---
 const dbp = new Promise((res, rej) => {
   const r = indexedDB.open('pismenka', 1);
   r.onupgradeneeded = () => r.result.createObjectStore('rec');
@@ -36,8 +37,13 @@ const idb = (rw, fn) => dbp.then(db => new Promise((res, rej) => {
 const urls = new Map();   // klíč -> object URL
 const recKey = (m, c) => `${m}:${c}`;
 const setUrl = (k, blob) => { if (urls.has(k)) URL.revokeObjectURL(urls.get(k)); blob ? urls.set(k, URL.createObjectURL(blob)) : urls.delete(k); };
+const pics = new Map();   // vlastní obrázky: "pic:…" -> { url, svg }
+const setPic = (k, blob) => {
+  if (pics.has(k)) URL.revokeObjectURL(pics.get(k).url);
+  blob ? pics.set(k, { url: URL.createObjectURL(blob), svg: /svg/.test(blob.type) }) : pics.delete(k);
+};
 const loadRecs = () => Promise.all([idb(false, s => s.getAllKeys()), idb(false, s => s.getAll())])
-  .then(([ks, vs]) => ks.forEach((k, i) => setUrl(k, vs[i]))).catch(() => {});
+  .then(([ks, vs]) => ks.forEach((k, i) => (String(k).startsWith('pic:') ? setPic : setUrl)(k, vs[i]))).catch(() => {});
 
 // Zvuky jdou za sebou ve frontě, nikdy přes sebe; stopAudio() zruší přehrávaný i čekající.
 let chain = Promise.resolve(), audioGen = 0, current = null;
@@ -97,7 +103,23 @@ function sayItem(m, i) {
   return queue(async () => { if (!(await speak(i.say))) msg(NOVOICE); });
 }
 
-let shownScene = -1, parts = [], total = PIECES;   // total = počet částí aktuálního obrázku
+let shownScene = null, parts = [], total = PIECES, paintFn = null, ready = false;   // total = počet částí aktuálního obrázku
+
+// Seznam obrázků: vlastní (pokud jsou) a vestavěné, nebo jen vlastní.
+function scenes() {
+  const mine = [...pics.keys()].sort().map(key => ({ key, ...pics.get(key) }));
+  const built = PICTURES.map(p => ({ key: p, url: `img/${p}.svg`, svg: true }));
+  return data.onlyMine && mine.length ? mine : mine.concat(built);
+}
+// Aktuální obrázek drží klíč (data.sceneKey), aby se nezměnil, když rodič přidá nebo smaže jiný.
+function cur() {
+  const l = scenes();
+  let i = l.findIndex(s => s.key === data.sceneKey);
+  if (i < 0) i = (data.scene || 0) % l.length;
+  data.scene = i;
+  return l[i];
+}
+function nextScene() { cur(); data.scene = (data.scene + 1) % scenes().length; data.sceneKey = null; data.painted = 0; save(); renderScene(); }
 const DRAW = 'path,rect,circle,ellipse,polygon,polyline,line,text,use,image';
 const SKIP = 'defs,clipPath,mask,pattern,marker,symbol,linearGradient,radialGradient,filter,style,title,desc';
 const kids = el => [...el.children].filter(c => !c.matches(SKIP) && (c.matches(DRAW) || c.querySelector(DRAW)));
@@ -153,19 +175,36 @@ function pieces(svg) {
   return us.sort((a, b) => a.i - b.i);
 }
 const progress = () => document.querySelectorAll('.progress').forEach(p => p.textContent = `🖍 ${Math.min(data.painted, total)} / ${total}`);
-const paint = () => parts.forEach(e => {
-  const on = +e.dataset.k < data.painted;
-  e.classList.toggle('on', on); e.setAttribute('filter', on ? 'url(#white)' : 'url(#black)');
-});
+const paint = () => paintFn && paintFn();
 async function renderScene() {
+  if (!ready) return;
+  const sc = cur();
+  if (data.sceneKey !== sc.key) { if (data.sceneKey) data.painted = 0; data.sceneKey = sc.key; save(); }
   progress();
-  if (shownScene === data.scene) return paint();
-  const scene = shownScene = data.scene, url = `img/${PICTURES[scene]}.svg`;
-  parts = [];
-  $('#sceneBase').src = url;   // bledá předloha pod barevným obrázkem
-  try {
-    const doc = new DOMParser().parseFromString(await (await fetch(url)).text(), 'image/svg+xml');
-    if (scene !== data.scene) return;
+  if (shownScene === sc.key) return paint();
+  shownScene = sc.key; parts = []; paintFn = null; total = PIECES;
+  $('#sceneBase').src = sc.url;   // bledá předloha pod barevným obrázkem
+  try { await (sc.svg ? svgScene(sc) : rasterScene(sc)); }
+  catch (e) { if (shownScene === sc.key) shownScene = null; }
+  progress();
+}
+
+// Vlastní SVG může obsahovat skripty: ty ani obsluhy událostí do stránky nepustíme.
+function clean(root) {
+  root.querySelectorAll('script,foreignObject,iframe,object,embed').forEach(e => e.remove());
+  [root, ...root.querySelectorAll('*')].forEach(e => [...e.attributes].forEach(a => {
+    if (/^on/i.test(a.name) || (/href$/i.test(a.name) && /^\s*javascript:/i.test(a.value))) e.removeAttribute(a.name);
+  }));
+  const w = parseFloat(root.getAttribute('width')), h = parseFloat(root.getAttribute('height'));
+  if (!root.getAttribute('viewBox') && w > 0 && h > 0) root.setAttribute('viewBox', `0 0 ${w} ${h}`);
+}
+
+async function svgScene(sc) {
+  {
+    const doc = new DOMParser().parseFromString(await (await fetch(sc.url)).text(), 'image/svg+xml');
+    if (shownScene !== sc.key) return;
+    if (doc.documentElement.nodeName !== 'svg') throw new Error('SVG');
+    clean(doc.documentElement);
     const svg = document.importNode(doc.documentElement, true);
     svg.id = 'sceneTop'; svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
     $('#sceneTop').replaceWith(svg);
@@ -188,8 +227,72 @@ async function renderScene() {
       w.append(c); mask.append(w); return w;
     });
     const defs = mk('defs'); defs.append(flat('white', 1), flat('black', 0), mask); svg.prepend(defs);
-    total = us.length; paint();
-  } catch (e) { shownScene = -1; }
+    total = us.length;
+    paintFn = () => parts.forEach(e => {
+      const on = +e.dataset.k < data.painted;
+      e.classList.toggle('on', on); e.setAttribute('filter', on ? 'url(#white)' : 'url(#black)');
+    });
+    paint();
+  }
+}
+
+// k-means: rozdělí body [x, y] do k shluků, vrátí jejich středy.
+function kmeans(pts, k) {
+  const d2 = (p, c) => (p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2;
+  // start: body co nejdál od sebe (vždy stejný výsledek)
+  const cs = [pts[Math.floor(pts.length / 2)].slice()], near = pts.map(p => d2(p, cs[0]));
+  while (cs.length < k) {
+    let f = 0; near.forEach((v, i) => { if (v > near[f]) f = i; });
+    if (!near[f]) break;
+    cs.push(pts[f].slice()); pts.forEach((p, i) => near[i] = Math.min(near[i], d2(p, cs[cs.length - 1])));
+  }
+  for (let it = 0; it < 20; it++) {
+    const sum = cs.map(() => [0, 0, 0]);
+    pts.forEach(p => {
+      let b = 0; cs.forEach((c, j) => { if (d2(p, c) < d2(p, cs[b])) b = j; });
+      sum[b][0] += p[0]; sum[b][1] += p[1]; sum[b][2]++;
+    });
+    sum.forEach((s, j) => { if (s[2]) cs[j] = [s[0] / s[2], s[1] / s[2]]; });
+  }
+  return cs;
+}
+
+// PNG/JPG nemají části jako SVG: obrázek se rozdělí na nejvýš PIECES oblastí podle toho, kde něco je
+// (průhledné pozadí se nepočítá), a ty se odkrývají shora dolů.
+async function rasterScene(sc) {
+  const img = new Image(); img.src = sc.url; await img.decode();
+  if (shownScene !== sc.key) return;
+  const s = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+  const W = Math.max(1, Math.round(img.naturalWidth * s)), H = Math.max(1, Math.round(img.naturalHeight * s));
+  const cv = document.createElement('canvas'); cv.id = 'sceneTop'; cv.width = W; cv.height = H;
+  $('#sceneTop').replaceWith(cv);
+  const r = Math.min(1, 160 / Math.max(W, H)), w = Math.max(1, Math.round(W * r)), h = Math.max(1, Math.round(H * r));
+  const mask = document.createElement('canvas'); mask.width = w; mask.height = h;
+  const mx = mask.getContext('2d', { willReadFrequently: true });
+  mx.drawImage(img, 0, 0, w, h);
+  const px = mx.getImageData(0, 0, w, h).data, all = [], solid = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { all.push([x, y]); if (px[(y * w + x) * 4 + 3] > 40) solid.push([x, y]); }
+  const cs = kmeans(solid.length >= PIECES * 10 ? solid : all, PIECES).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  const labels = new Uint8Array(w * h);
+  all.forEach((p, i) => { let b = 0; cs.forEach((c, j) => { if ((p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2 < (p[0] - cs[b][0]) ** 2 + (p[1] - cs[b][1]) ** 2) b = j; }); labels[i] = b; });
+  total = cs.length;
+  const md = mx.createImageData(w, h), ctx = cv.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  let shown = Math.min(data.painted, total), anim = 0;
+  paintFn = () => {
+    const n = Math.min(data.painted, total), from = Math.min(shown, n), t0 = performance.now();
+    shown = n; cancelAnimationFrame(anim);
+    const frame = now => {
+      const a = Math.min(1, 0.15 + (now - t0) / 1000);   // nově vybarvená část se rozsvítí jako u SVG
+      for (let i = 0; i < labels.length; i++) md.data[i * 4 + 3] = labels[i] < from ? 255 : labels[i] < n ? 255 * a : 0;
+      mx.putImageData(md, 0, 0);
+      ctx.globalCompositeOperation = 'copy'; ctx.drawImage(img, 0, 0, W, H);
+      ctx.globalCompositeOperation = 'destination-in'; ctx.drawImage(mask, 0, 0, W, H);
+      if (a < 1 && n > from) anim = requestAnimationFrame(frame);
+    };
+    frame(t0);
+  };
+  paint();
 }
 function show(id) {
   document.querySelectorAll('.screen').forEach(s => s.hidden = s.id !== id);
@@ -200,7 +303,7 @@ const msg = t => $('#msg').textContent = t;
 function next() {
   item = Core.pick(data[mode], SETS[mode], item && item.c);
   tries = 0; done = false;
-  if (data.painted >= total) { data.scene = (data.scene + 1) % PICTURES.length; data.painted = 0; save(); renderScene(); }
+  if (data.painted >= total) nextScene();
   const opts = $('#opts');
   opts.replaceChildren(...Core.choices(item, SETS[mode], data[mode].active).map(o => {
     const b = document.createElement('button');
@@ -373,7 +476,45 @@ async function startRec(k) {
   recRows();
 }
 
-function openParent() { stats(); recRows(); show('parent'); }
+// --- Pro rodiče: vlastní obrázky ---
+function picRows() {
+  const box = $('#pics'); box.innerHTML = '';
+  const now = cur().key;
+  [...pics.keys()].sort().forEach(k => {
+    const fig = document.createElement('figure'); fig.className = k === now ? 'now' : '';
+    fig.innerHTML = `<img alt=""><button class="d" aria-label="Smazat obrázek">🗑</button>`;
+    fig.querySelector('img').src = pics.get(k).url;
+    fig.querySelector('img').onclick = () => { data.sceneKey = k; data.painted = 0; save(); renderScene(); picRows(); };
+    fig.querySelector('.d').onclick = async () => {
+      if (!confirm('Smazat tento obrázek?')) return;
+      await idb(true, s => s.delete(k)); setPic(k, null); renderScene(); picRows();
+    };
+    box.append(fig);
+  });
+  if (!pics.size) box.innerHTML = '<small>Zatím žádné vlastní obrázky.</small>';
+  $('#onlyMine').checked = !!data.onlyMine;
+}
+
+async function addPic(blob) {
+  const svg = /svg/.test(blob.type) || /<svg[\s>]/i.test(await blob.slice(0, 4000).text());
+  if (svg) {
+    const doc = new DOMParser().parseFromString(await blob.text(), 'image/svg+xml');
+    if (doc.documentElement.nodeName !== 'svg') throw new Error('SVG');
+  } else (await createImageBitmap(blob)).close();   // jde vůbec o obrázek?
+  const b = new Blob([blob], { type: svg ? 'image/svg+xml' : blob.type || 'image/png' });
+  const k = `pic:${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  await idb(true, s => s.put(b, k)); setPic(k, b);
+  return k;
+}
+async function addPics(blobs) {
+  let last = null, bad = 0;
+  for (const b of blobs) { try { last = await addPic(b); } catch (e) { bad++; } }
+  if (last) { data.sceneKey = last; data.painted = 0; save(); renderScene(); }   // nový obrázek hned na řadě
+  picRows();
+  if (bad) alert(bad === 1 ? 'Jeden soubor není obrázek, nebo se nepodařilo ho uložit.' : `${bad} souborů nejsou obrázky, nebo se je nepodařilo uložit.`);
+}
+
+function openParent() { stats(); recRows(); picRows(); show('parent'); }
 function closeParent() { if (recorder) recorder.rec.stop(); show('home'); }
 
 document.querySelectorAll('.choice').forEach(b => b.onclick = () => {
@@ -395,6 +536,17 @@ $('#export').onclick = () => {
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
   a.download = 'pismenka-zaloha.json'; a.click();
 };
+$('#picFile').onchange = async e => { await addPics([...e.target.files]); e.target.value = ''; };
+$('#picAdd').onclick = async () => {
+  const url = $('#picUrl').value.trim();
+  if (!url) return;
+  let blob;
+  try { const r = await fetch(url); if (!r.ok) throw 0; blob = await r.blob(); }
+  catch (e) { return alert('Obrázek se nepodařilo stáhnout (server to možná nedovoluje). Ulož ho do zařízení a přidej ze souboru.'); }
+  await addPics([blob]);
+  $('#picUrl').value = '';
+};
+$('#onlyMine').onchange = e => { data.onlyMine = e.target.checked; save(); renderScene(); picRows(); };
 $('#import').onchange = async e => {
   try {
     const d = JSON.parse(await e.target.files[0].text());
@@ -404,6 +556,6 @@ $('#import').onchange = async e => {
   e.target.value = '';
 };
 
-loadRecs();
 show('home');
+loadRecs().then(() => { ready = true; renderScene(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');

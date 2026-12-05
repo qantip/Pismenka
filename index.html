@@ -38,6 +38,14 @@
   <h2>Písmenka a čísla</h2>
   <p class="sub">● nahrát (znovu ● ukončí), ▶ přehrát, 🗑 smazat. Bez nahrávky mluví hlas počítače.</p>
   <div id="recs"></div>
+  <h2>Obrázky</h2>
+  <p class="sub">Vlastní obrázky k vybarvování (SVG, PNG, JPG…) zůstanou jen v tomto zařízení. Ťuknutím na obrázek ho dítě začne vybarvovat hned.</p>
+  <div id="pics"></div>
+  <div class="row">
+    <label class="btn">+ Přidat ze souboru<input id="picFile" type="file" accept="image/*,.svg" multiple hidden></label>
+  </div>
+  <div class="row"><input id="picUrl" type="url" placeholder="nebo adresa obrázku (https://…)"><button id="picAdd">Přidat</button></div>
+  <label class="check"><input id="onlyMine" type="checkbox"> Jen moje obrázky</label>
   <h2>Skóre</h2>
   <div id="stats"></div>
   <div class="row">
