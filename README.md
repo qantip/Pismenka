@@ -1,6 +1,6 @@
 # Písmenka a čísla
 
-Aplikace řekne písmenko nebo číslo a dítě vybere správný znak ze 4. Každá správná odpověď vybarví kousek obrázku na pozadí; po dokončení přijde další obrázek.
+Aplikace řekne písmenko nebo číslo a dítě vybere správný znak ze 4. Každá správná odpověď vybarví jednu smysluplnou část obrázku na pozadí (nejvýš 10 částí); po dokončení přijde další obrázek.
 
 ## Nahrání na GitHub
 1. Na github.com vytvoř nový **veřejný** repozitář, např. `pismenka`.
@@ -14,7 +14,7 @@ Otevři adresu v Chrome → menu ⋮ → „Instalovat aplikaci“ nebo „Přid
 ## Ovládání pro rodiče
 - Podržet ⚙ (1,5 s): nahrávky zvuků, skóre, záloha, smazání.
 - **Nahrávky:** u každého znaku ● nahrát (znovu ● ukončí), ▶ přehrát, 🗑 smazat. Bez nahrávky mluví český hlas počítače (na Windows je potřeba doinstalovat: Nastavení → Čas a jazyk → Řeč → Přidat hlasy → čeština).
-- **Hlášky:** libovolný počet nahrávek pro správnou a špatnou odpověď; hraje se náhodně jedna. Bez hlášek je ticho.
+- **Hlášky:** libovolný počet nahrávek pro začátek hry, správnou a špatnou odpověď, hotový obrázek a nový znak; hraje se náhodně jedna, nikdy dvakrát stejná za sebou. Bez hlášek je ticho.
 - Obrázky k vybarvování: `img/` (CC0 z openclipart.org, viz `img/CREDITS.md`), seznam v `PICTURES` v `app.js`.
 - Nahrávky se ukládají jen v tomto prohlížeči na tomto zařízení; záloha je neobsahuje.
 

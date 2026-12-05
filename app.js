@@ -1,13 +1,13 @@
 const $ = s => document.querySelector(s);
 const { SETS } = Core;
 const KEY = 'pismenka-v1';
-// Omalovánky na pozadí (img/*.svg, CC0 z openclipart.org): každá správná odpověď vybarví 1/PIECES obrázku.
+// Omalovánky na pozadí (img/*.svg, CC0 z openclipart.org): každá správná odpověď vybarví jednu část.
 const PICTURES = ['zamek', 'hribek', 'jednorozec', 'zabi-princ', 'vila', 'drak', 'chaloupka', 'hrad', 'zamek-v-oblacich'];
-const PIECES = 12;
+const PIECES = 10;   // nejvýš tolik částí na obrázek
 const NOVOICE = 'Chybí nahrávka i český hlas. Nahraj zvuk v nastavení (podrž ⚙).';
 
 // starší zálohy nemají omalovánky
-const fix = d => Object.assign(d, { scene: (d.scene || 0) % PICTURES.length, painted: d.painted || 0 });
+const fix = d => Object.assign(d, { scene: (d.scene || 0) % PICTURES.length, painted: Math.min(d.painted || 0, PIECES) });
 let data = load();
 let mode = 'letters', item = null, tries = 0, done = false, session = 0;
 window.speechSynthesis && speechSynthesis.getVoices(); // Chrome načítá hlasy líně
@@ -61,9 +61,16 @@ function speak(text) {
 }
 
 // Nahraná hláška ('good' / 'bad'), náhodně vybraná; bez nahrávek ticho.
+const CLIP_KINDS = [['start', 'Začátek hry'], ['good', 'Správná odpověď'], ['bad', 'Špatná odpověď'],
+  ['done', 'Hotový obrázek'], ['fresh', 'Nové písmenko / číslo']];
+const hasClip = kind => [...urls.keys()].some(k => k.startsWith(`fb:${kind}:`));
+const lastClip = {};
 function clip(kind) {
-  const ks = [...urls.keys()].filter(k => k.startsWith(`fb:${kind}:`));
-  return ks.length ? playUrl(urls.get(ks[Math.floor(Math.random() * ks.length)])) : Promise.resolve();
+  const all = [...urls.keys()].filter(k => k.startsWith(`fb:${kind}:`));
+  const ks = all.length > 1 ? all.filter(k => k !== lastClip[kind]) : all;   // nikdy dvakrát stejná za sebou
+  if (!ks.length) return Promise.resolve();
+  lastClip[kind] = ks[Math.floor(Math.random() * ks.length)];
+  return playUrl(urls.get(lastClip[kind]));
 }
 
 // Znak: nejdřív vlastní nahrávka, jinak český hlas.
@@ -73,25 +80,98 @@ async function sayItem(m, i) {
   if (!(await speak(i.say))) msg(NOVOICE);
 }
 
-let shownScene = -1, parts = [];
-const progress = () => document.querySelectorAll('.progress').forEach(p => p.textContent = `🖍 ${data.painted} / ${PIECES}`);
-const paint = () => parts.forEach(e => e.classList.toggle('on', +e.dataset.k < data.painted));
+let shownScene = -1, parts = [], total = PIECES;   // total = počet částí aktuálního obrázku
+const DRAW = 'path,rect,circle,ellipse,polygon,polyline,line,text,use,image';
+const SKIP = 'defs,clipPath,mask,pattern,marker,symbol,linearGradient,radialGradient,filter,style,title,desc';
+const kids = el => [...el.children].filter(c => !c.matches(SKIP) && (c.matches(DRAW) || c.querySelector(DRAW)));
+
+// Rozdělí obrázek na nejvýš PIECES smysluplných částí: rozbaluje skupiny (<g>) z kreslicího programu,
+// pak slučuje díly, které jsou na obrázku nejblíž u sebe (nejmenší společný obdélník). Pořadí = pořadí kreslení.
+function pieces(svg) {
+  let level = kids(svg);
+  // rozbalit hodně (ať je co rozumně slučovat), ale nejvýš na MAX dílů kvůli rychlosti
+  const MAX = 120;
+  while (level.length < MAX) {
+    let best = -1, most = 1;
+    level.forEach((e, i) => {
+      const k = e.matches('g,a,switch') ? kids(e).length : 0;
+      const n = k && (level.length - 1 + k <= MAX || level.length < PIECES) ? e.querySelectorAll(DRAW).length : 0;
+      if (n > most) { best = i; most = n; }
+    });
+    if (best < 0) break;
+    level.splice(best, 1, ...kids(level[best]));
+  }
+  // díl jen ze šedé/černé (stíny, obrysy) by po vybarvení skoro nebyl vidět – přilepí se k barevnému
+  const colorless = e => [e, ...e.querySelectorAll(DRAW)].filter(x => x.matches(DRAW)).every(x => {
+    const st = getComputedStyle(x);
+    return [st.fill, st.stroke].every(c => { const m = c.match(/\d+/g); return !c.startsWith('rgb') || (m && Math.max(...m.slice(0, 3)) - Math.min(...m.slice(0, 3)) < 25 && Math.max(...m.slice(0, 3)) < 200); })
+      && !/url\(/.test(st.fill);
+  });
+  let us = level.map((e, i) => { const r = e.getBoundingClientRect(); return { els: [e], i, x: r.left, y: r.top, X: r.right, Y: r.bottom, grey: colorless(e) }; });
+  const join = (a, b) => ({ els: a.els.concat(b.els), i: Math.min(a.i, b.i), x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), X: Math.max(a.X, b.X), Y: Math.max(a.Y, b.Y), grey: a.grey && b.grey });
+  // moc dílů (jedna obří skupina): nejdřív sloučit sousedy v pořadí kreslení
+  if (us.length > MAX) { const n = Math.ceil(us.length / MAX), g = []; for (let i = 0; i < us.length; i += n) g.push(us.slice(i, i + n).reduce(join)); us = g; }
+  const ar = a => Math.max(0, a.X - a.x) * Math.max(0, a.Y - a.y);
+  const union = (a, b) => (Math.max(a.X, b.X) - Math.min(a.x, b.x)) * (Math.max(a.Y, b.Y) - Math.min(a.y, b.y));
+  const inter = (a, b) => Math.max(0, Math.min(a.X, b.X) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.Y, b.Y) - Math.max(a.y, b.y));
+  const full = union(us.reduce((a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), X: Math.max(a.X, b.X), Y: Math.max(a.Y, b.Y) })), us[0]) || 1;
+  const bg = u => ar(u) > full * 0.5;   // pozadí přes půl obrázku zůstává samostatně
+  // Levné je sloučit díly ležící na sobě (obrys + výplň téhož předmětu) a díly blízko u sebe.
+  const tiny = u => ar(u) < full * 0.02;   // drobnosti se přilepí k něčemu jinému nejdřív
+  const cost = (a, b) => bg(a) !== bg(b) ? full * 10
+    : union(a, b) * (1 - 0.9 * inter(a, b) / Math.max(1, Math.min(ar(a), ar(b)))) * (tiny(a) || tiny(b) ? 0.05 : 1);
+  // vrstvy téhož předmětu (skoro stejný obdélník) a drobnosti slučujeme vždy, i když pak bude dílů méně než PIECES
+  const must = (a, b) => tiny(a) || tiny(b) || a.grey || b.grey || inter(a, b) > 0.8 * Math.max(ar(a), ar(b));
+  while (us.length > 1) {
+    let best = null, bestMust = null;   // [cena, i, j]
+    for (let i = 0; i < us.length; i++) for (let j = i + 1; j < us.length; j++) {
+      const c = cost(us[i], us[j]);
+      if (!best || c < best[0]) best = [c, i, j];
+      if (must(us[i], us[j]) && (!bestMust || c < bestMust[0])) bestMust = [c, i, j];
+    }
+    const pick = us.length > PIECES ? best : bestMust;
+    if (!pick) break;
+    us[pick[1]] = join(us[pick[1]], us.splice(pick[2], 1)[0]);
+  }
+  return us.sort((a, b) => a.i - b.i);
+}
+const progress = () => document.querySelectorAll('.progress').forEach(p => p.textContent = `🖍 ${Math.min(data.painted, total)} / ${total}`);
+const paint = () => parts.forEach(e => {
+  const on = +e.dataset.k < data.painted;
+  e.classList.toggle('on', on); e.setAttribute('filter', on ? 'url(#white)' : 'url(#black)');
+});
 async function renderScene() {
   progress();
   if (shownScene === data.scene) return paint();
   const scene = shownScene = data.scene, url = `img/${PICTURES[scene]}.svg`;
-  $('#sceneBase').src = url;   // šedá předloha pod barevnými díly
   parts = [];
+  $('#sceneBase').src = url;   // bledá předloha pod barevným obrázkem
   try {
     const doc = new DOMParser().parseFromString(await (await fetch(url)).text(), 'image/svg+xml');
     if (scene !== data.scene) return;
     const svg = document.importNode(doc.documentElement, true);
     svg.id = 'sceneTop'; svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
     $('#sceneTop').replaceWith(svg);
-    const all = [...svg.querySelectorAll('path,rect,circle,ellipse,polygon,polyline,line,text,use,image')]
-      .filter(e => !e.closest('defs,clipPath,mask,pattern,marker,symbol'));
-    all.forEach((e, i) => e.dataset.k = Math.floor(i * PIECES / all.length));
-    parts = all; paint();
+    // Barevný obrázek je vidět přes masku: tvary všech částí v pořadí kreslení, vybarvené bíle, ostatní černě.
+    // Bod je barevný, právě když je vybarvená ta část, která je v něm vidět navrchu.
+    const NS = 'http://www.w3.org/2000/svg', mk = (t, a = {}) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+    const art = mk('g', { mask: 'url(#reveal)' });
+    [...svg.childNodes].filter(n => !(n.matches && n.matches('defs,style'))).forEach(n => art.append(n));
+    svg.append(art);
+    const us = pieces(svg);
+    const mask = mk('mask', { id: 'reveal', maskUnits: 'userSpaceOnUse', x: -1e5, y: -1e5, width: 2e5, height: 2e5 });
+    const flat = (id, v) => { const f = mk('filter', { id }); f.append(mk('feColorMatrix', { type: 'matrix', values: `0 0 0 0 ${v} 0 0 0 0 ${v} 0 0 0 0 ${v} 0 0 0 1 0` })); return f; };
+    const toRoot = svg.getScreenCTM().inverse();
+    const order = us.flatMap((u, k) => u.els.map(e => [e, k]))
+      .sort((a, b) => a[0].compareDocumentPosition(b[0]) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+    parts = order.map(([e, k]) => {
+      const m = toRoot.multiply(e.parentNode.getScreenCTM());
+      const w = mk('g', { transform: `matrix(${m.a} ${m.b} ${m.c} ${m.d} ${m.e} ${m.f})` }); w.dataset.k = k;
+      const c = e.cloneNode(true); [c, ...c.querySelectorAll('[id]')].forEach(x => x.removeAttribute('id'));
+      w.append(c); mask.append(w); return w;
+    });
+    const defs = mk('defs'); defs.append(flat('white', 1), flat('black', 0), mask); svg.prepend(defs);
+    total = us.length; paint();
   } catch (e) { shownScene = -1; }
 }
 function show(id) {
@@ -103,7 +183,7 @@ const msg = t => $('#msg').textContent = t;
 function next() {
   item = Core.pick(data[mode], SETS[mode], item && item.c);
   tries = 0; done = false;
-  if (data.painted >= PIECES) { data.scene = (data.scene + 1) % PICTURES.length; data.painted = 0; save(); renderScene(); }
+  if (data.painted >= total) { data.scene = (data.scene + 1) % PICTURES.length; data.painted = 0; save(); renderScene(); }
   const opts = $('#opts');
   opts.replaceChildren(...Core.choices(item, SETS[mode], data[mode].active).map(o => {
     const b = document.createElement('button');
@@ -150,15 +230,16 @@ async function success() {
   done = true;
   const mine = session;
   if (tries === 0) record(true);   // po chybě už jde jen o opakování
-  data.painted = Math.min(data.painted + 1, PIECES);
+  data.painted = Math.min(data.painted + 1, total);
   const fresh = Core.maybeUnlock(data[mode], SETS[mode]);
   save(); paint(); progress();
-  const finished = data.painted >= PIECES;
+  const finished = data.painted >= total;
   msg(finished ? 'Obrázek je hotový!' : 'Výborně!');
   if (finished) confetti();
-  await clip('good');
+  // hotový obrázek má vlastní hlášky; když žádné nejsou, zazní pochvala
+  await clip(finished && hasClip('done') ? 'done' : 'good');
   if (mine !== session) return;
-  if (fresh) { msg('Nový znak: ' + fresh.c); confetti(); }
+  if (fresh) { msg('Nový znak: ' + fresh.c); confetti(); await clip('fresh'); }
   if (mine !== session) return;
   setTimeout(() => mine === session && next(), finished ? 3000 : 900);
 }
@@ -194,7 +275,7 @@ let recorder = null;   // { rec: MediaRecorder, key }
 
 function clipRows() {
   const box = $('#clips'); box.innerHTML = '';
-  for (const [kind, title] of [['good', 'Pochvaly (správná odpověď)'], ['bad', 'Špatná odpověď']]) {
+  for (const [kind, title] of CLIP_KINDS) {
     const h = document.createElement('h3'); h.textContent = title; box.append(h);
     const ks = [...urls.keys()].filter(k => k.startsWith(`fb:${kind}:`)).sort();
     ks.forEach((k, n) => {
@@ -265,7 +346,9 @@ function openParent() { stats(); recRows(); show('parent'); }
 function closeParent() { if (recorder) recorder.rec.stop(); show('home'); }
 
 document.querySelectorAll('.choice').forEach(b => b.onclick = () => {
-  mode = b.dataset.mode; item = null; session++; show('game'); next();
+  mode = b.dataset.mode; item = null; const mine = ++session; show('game');
+  $('#opts').replaceChildren(); msg('');
+  clip('start').then(() => mine === session && next());
 });
 $('#back').onclick = () => { session++; done = true; window.speechSynthesis && speechSynthesis.cancel(); show('home'); };
 $('#say').onclick = () => item && sayItem(mode, item);

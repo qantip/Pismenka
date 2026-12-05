@@ -15,9 +15,9 @@ button:disabled{opacity:.35;cursor:default}
 header{width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px}
 #scene{position:fixed;inset:0;z-index:-1;background:linear-gradient(#e6f4ff,#fff8ec)}
 #scene img,#scene svg{position:absolute;left:3%;top:24%;width:94%;height:52%;object-fit:contain}
-#sceneBase{filter:grayscale(1);opacity:.22}
-#sceneTop [data-k]{opacity:0;transition:opacity 1.2s}
-#sceneTop [data-k].on{opacity:1}
+#sceneBase{filter:grayscale(1);opacity:.35}
+#sceneTop .on{animation:fade 1s}
+@keyframes fade{from{opacity:.15}}
 #clips{width:100%;max-width:440px;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
 .progress{font-size:1.4rem;font-weight:900;background:#fffd;border:3px solid #1d2340;border-radius:14px;padding:4px 12px}
 #parent{position:relative;z-index:1}
