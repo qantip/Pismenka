@@ -14,7 +14,8 @@ const NOVOICE = 'Chybí nahrávka i český hlas. Nahraj zvuk v nastavení (podr
 
 // starší zálohy nemají omalovánky, srdíčka ani knihovnu
 const fix = d => Object.assign(d, { scene: d.scene || 0, painted: Math.min(d.painted || 0, PIECES),
-  hearts: d.hearts > 0 ? Math.min(d.hearts, HEARTS) : HEARTS, library: Array.isArray(d.library) ? d.library : [] });
+  hearts: d.hearts > 0 ? Math.min(d.hearts, HEARTS) : HEARTS, library: Array.isArray(d.library) ? d.library : [],
+  recent: Array.isArray(d.recent) ? d.recent : [] });
 let data = load();
 let mode = 'letters', item = null, tries = 0, done = false, session = 0;
 window.speechSynthesis && speechSynthesis.getVoices(); // Chrome načítá hlasy líně
@@ -110,25 +111,35 @@ function sayItem(m, i) {
 
 let shownScene = null, total = PIECES, paintFn = null, ready = false;   // total = počet dílů aktuálního obrázku
 
-// Seznam obrázků: vlastní (pokud jsou) a vestavěné, nebo jen vlastní.
+// Seznam obrázků: jakmile rodič přidá vlastní obrázky, hrají se jen ty; jinak vestavěné.
 function scenes() {
   const mine = [...pics.keys()].sort().map(key => ({ key, ...pics.get(key) }));
   const built = PICTURES.map(p => ({ key: p, url: `img/${p}.svg`, svg: true, drop: BACKDROP[p] }));
   const ok = s => !broken.has(s.key);
-  return data.onlyMine && mine.some(ok) ? mine.filter(ok) : mine.concat(built).filter(ok);
+  return mine.some(ok) ? mine.filter(ok) : built.filter(ok);
 }
 const broken = new Set();   // obrázky, které nejde nakreslit: ve hře se přeskočí, rodiče je uvidí označené
 const sceneUrl = key => pics.has(key) ? pics.get(key).url : PICTURES.includes(key) ? `img/${key}.svg` : null;
 // Aktuální obrázek drží klíč (data.sceneKey), aby se nezměnil, když rodič přidá nebo smaže jiný.
+// Když už v seznamu není, vybere se náhodně jiný.
 function cur() {
   const l = scenes();
-  let i = l.findIndex(s => s.key === data.sceneKey);
-  if (i < 0) i = (data.scene || 0) % l.length;
-  data.scene = i;
-  return l[i];
+  return l.find(s => s.key === data.sceneKey) || choose(pickScene(l, data.sceneKey));
+}
+// Náhodný obrázek, ne ten právě hraný a pokud to jde, ani nedávno hraný (poslední polovina seznamu).
+function pickScene(l, not) {
+  const others = l.filter(s => s.key !== not), recent = data.recent.slice(0, Math.floor(l.length / 2));
+  const fresh = others.filter(s => !recent.includes(s.key));
+  const pool = fresh.length ? fresh : others.length ? others : l;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+function choose(sc) {
+  data.sceneKey = sc.key; resetPicture();
+  data.recent = [sc.key, ...data.recent.filter(k => k !== sc.key)].slice(0, 100);
+  save(); return sc;
 }
 const resetPicture = () => { data.painted = 0; data.hearts = HEARTS; };
-function nextScene() { cur(); data.scene = (data.scene + 1) % scenes().length; data.sceneKey = null; resetPicture(); save(); renderScene(); }
+function nextScene() { choose(pickScene(scenes(), data.sceneKey)); renderScene(); }
 
 // Srdíčka a tečky za vybarvené díly – dítě nemusí umět číst.
 function status() {
@@ -141,7 +152,6 @@ const paint = () => paintFn && paintFn();
 async function renderScene() {
   if (!ready) return;
   const sc = cur();
-  if (data.sceneKey !== sc.key) { if (data.sceneKey) resetPicture(); data.sceneKey = sc.key; save(); }
   status();
   if (shownScene === sc.key) return paint();
   shownScene = sc.key; paintFn = null; total = PIECES;
@@ -537,7 +547,6 @@ function picRows() {
     box.append(fig);
   });
   if (!pics.size) box.innerHTML = '<small>Zatím žádné vlastní obrázky.</small>';
-  $('#onlyMine').checked = !!data.onlyMine;
 }
 
 async function addPic(blob) {
@@ -607,7 +616,6 @@ $('#picAdd').onclick = async () => {
   await addPics([blob]);
   $('#picUrl').value = '';
 };
-$('#onlyMine').onchange = e => { data.onlyMine = e.target.checked; save(); renderScene(); picRows(); };
 $('#import').onchange = async e => {
   try {
     const d = JSON.parse(await e.target.files[0].text());
