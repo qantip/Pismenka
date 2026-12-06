@@ -114,8 +114,10 @@ let shownScene = null, total = PIECES, paintFn = null, ready = false;   // total
 function scenes() {
   const mine = [...pics.keys()].sort().map(key => ({ key, ...pics.get(key) }));
   const built = PICTURES.map(p => ({ key: p, url: `img/${p}.svg`, svg: true, drop: BACKDROP[p] }));
-  return data.onlyMine && mine.length ? mine : mine.concat(built);
+  const ok = s => !broken.has(s.key);
+  return data.onlyMine && mine.some(ok) ? mine.filter(ok) : mine.concat(built).filter(ok);
 }
+const broken = new Set();   // obrázky, které nejde nakreslit: ve hře se přeskočí, rodiče je uvidí označené
 const sceneUrl = key => pics.has(key) ? pics.get(key).url : PICTURES.includes(key) ? `img/${key}.svg` : null;
 // Aktuální obrázek drží klíč (data.sceneKey), aby se nezměnil, když rodič přidá nebo smaže jiný.
 function cur() {
@@ -144,7 +146,12 @@ async function renderScene() {
   if (shownScene === sc.key) return paint();
   shownScene = sc.key; paintFn = null; total = PIECES;
   try { await colorScene(sc); }
-  catch (e) { if (shownScene === sc.key) shownScene = null; }
+  catch (e) {
+    console.warn('Obrázek nejde nakreslit:', sc.key, e);
+    if (shownScene !== sc.key) return;
+    shownScene = null;
+    if (pics.has(sc.key) && !broken.has(sc.key)) { broken.add(sc.key); if (!$('#parent').hidden) picRows(); return renderScene(); }
+  }
   status();
 }
 
@@ -156,11 +163,16 @@ async function pixels(sc) {
     const svg = new DOMParser().parseFromString(await (await fetch(sc.url)).text(), 'image/svg+xml').documentElement;
     if (svg.nodeName !== 'svg') throw new Error('SVG');
     if (sc.drop) svg.querySelectorAll(sc.drop).forEach(e => e.remove());
+    // skripty pryč; foreignObject by navíc zablokoval čtení pixelů z plátna
+    svg.querySelectorAll('script,foreignObject,iframe,object,embed').forEach(e => e.remove());
+    [svg, ...svg.querySelectorAll('*')].forEach(e => [...e.attributes].forEach(a => {
+      if (/^on/i.test(a.name) || (/href$/i.test(a.name) && /^\s*javascript:/i.test(a.value))) e.removeAttribute(a.name);
+    }));
     let vb = (svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
     if (vb.length !== 4 || !(vb[2] > 0 && vb[3] > 0)) {
-      const w = parseFloat(svg.getAttribute('width')), h = parseFloat(svg.getAttribute('height'));
-      if (!(w > 0 && h > 0)) throw new Error('SVG bez rozměrů');
-      vb = [0, 0, w, h]; svg.setAttribute('viewBox', vb.join(' '));
+      const px = a => { const m = /^\s*([\d.]+)\s*(px)?\s*$/.exec(svg.getAttribute(a) || ''); return m ? +m[1] : 0; };
+      vb = px('width') > 0 && px('height') > 0 ? [0, 0, px('width'), px('height')] : measure(svg);
+      svg.setAttribute('viewBox', vb.join(' '));
     }
     const k = SIZE / Math.max(vb[2], vb[3]);
     svg.setAttribute('width', vb[2] * k); svg.setAttribute('height', vb[3] * k);
@@ -175,6 +187,20 @@ async function pixels(sc) {
     cx.drawImage(img, 0, 0, W, H);
     return { W, H, d: cx.getImageData(0, 0, W, H).data };
   } finally { if (tmp) URL.revokeObjectURL(tmp); }
+}
+
+// SVG bez rozměrů: kde kresba ve skutečnosti leží (bez skriptů, viz výše).
+function measure(svg) {
+  const host = document.createElement('div');
+  host.style.cssText = 'position:fixed;left:-10000px;top:0;width:1000px;height:1000px;visibility:hidden';
+  const live = document.importNode(svg, true);
+  live.removeAttribute('width'); live.removeAttribute('height');
+  host.append(live); document.body.append(host);
+  try {
+    const b = live.getBBox(), m = Math.max(b.width, b.height) * 0.02;   // rezerva na tloušťku čar
+    if (!(b.width > 0 && b.height > 0)) throw new Error('Prázdné SVG');
+    return [b.x - m, b.y - m, b.width + 2 * m, b.height + 2 * m];
+  } finally { host.remove(); }
 }
 
 // Co je postava a co pozadí: průhledné body jsou pozadí; když má obrázek neprůhledný okraj,
@@ -499,10 +525,11 @@ function picRows() {
   const box = $('#pics'); box.innerHTML = '';
   const now = cur().key;
   [...pics.keys()].sort().forEach(k => {
-    const fig = document.createElement('figure'); fig.className = k === now ? 'now' : '';
+    const fig = document.createElement('figure'); fig.className = (k === now ? 'now' : '') + (broken.has(k) ? ' broken' : '');
+    fig.title = broken.has(k) ? 'Tento obrázek nejde nakreslit, ve hře se přeskakuje.' : '';
     fig.innerHTML = `<img alt=""><button class="d" aria-label="Smazat obrázek">🗑</button>`;
     fig.querySelector('img').src = pics.get(k).url;
-    fig.querySelector('img').onclick = () => { data.sceneKey = k; resetPicture(); save(); renderScene(); picRows(); };
+    fig.querySelector('img').onclick = () => { broken.delete(k); data.sceneKey = k; resetPicture(); save(); renderScene(); picRows(); };
     fig.querySelector('.d').onclick = async () => {
       if (!confirm('Smazat tento obrázek?')) return;
       await idb(true, s => s.delete(k)); setPic(k, null); renderScene(); picRows();
