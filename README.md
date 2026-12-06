@@ -1,6 +1,10 @@
 # Písmenka a čísla
 
-Aplikace řekne písmenko nebo číslo a dítě vybere správný znak ze 4. Každá správná odpověď vybarví jednu smysluplnou část obrázku na pozadí (nejvýš 10 částí); po dokončení přijde další obrázek.
+Aplikace řekne písmenko nebo číslo a dítě vybere správný znak ze 4. Ovládání je pro děti, které ještě neumí číst: hry jsou na tlačítkách **ABC** a **123**, knihovna je ikona 🖼️.
+
+- Obrázek začíná jako **černá silueta** rozdělená na 6 dílů (jako puzzle). Každá správná odpověď jeden díl vybarví; tečky nahoře ukazují, kolik dílů je hotových.
+- Na každý obrázek jsou **3 srdíčka**. Každá chyba jedno ubere; když dojdou, obrázek je ztracený (💔) a začíná se s novým.
+- Hotové obrázky se ukládají do **knihovny** (🖼️ na úvodní obrazovce); ťuknutím se obrázek zvětší.
 
 ## Nahrání na GitHub
 1. Na github.com vytvoř nový **veřejný** repozitář, např. `pismenka`.
@@ -14,9 +18,9 @@ Otevři adresu v Chrome → menu ⋮ → „Instalovat aplikaci“ nebo „Přid
 ## Ovládání pro rodiče
 - Podržet ⚙ (1,5 s): nahrávky zvuků, skóre, záloha, smazání.
 - **Nahrávky:** u každého znaku ● nahrát (znovu ● ukončí), ▶ přehrát, 🗑 smazat. Bez nahrávky mluví český hlas počítače (na Windows je potřeba doinstalovat: Nastavení → Čas a jazyk → Řeč → Přidat hlasy → čeština).
-- **Hlášky:** libovolný počet nahrávek pro začátek hry, správnou a špatnou odpověď, hotový obrázek a nový znak; hraje se náhodně jedna, nikdy dvakrát stejná za sebou. Bez hlášek je ticho.
-- Obrázky k vybarvování: `img/` (CC0 z openclipart.org, viz `img/CREDITS.md`), seznam v `PICTURES` v `app.js`.
-- **Vlastní obrázky:** v sekci Obrázky přidej SVG, PNG nebo JPG ze souboru nebo z adresy. Vlastní obrázky jsou na řadě před vestavěnými; „Jen moje obrázky“ vestavěné vypne. Ťuknutím na obrázek se začne vybarvovat hned. SVG se vybarvuje po částech kresby, PNG/JPG po oblastech shora dolů.
+- **Hlášky:** libovolný počet nahrávek pro začátek hry, správnou a špatnou odpověď, hotový obrázek, ztracený obrázek a nový znak; hraje se náhodně jedna, nikdy dvakrát stejná za sebou. Bez hlášek je ticho.
+- Obrázky k vybarvování: `img/` (CC0 z openclipart.org, viz `img/CREDITS.md`), seznam v `PICTURES` v `app.js`. Pozadí, které do siluety nepatří (obloha apod.), se u vestavěných obrázků odebírá podle `BACKDROP`.
+- **Vlastní obrázky:** v sekci Obrázky přidej SVG, PNG nebo JPG ze souboru nebo z adresy. Vlastní obrázky jsou na řadě před vestavěnými; „Jen moje obrázky“ vestavěné vypne. Ťuknutím na obrázek se začne vybarvovat hned. Silueta vzniká z průhledných míst obrázku, případně z jednolitého pozadí u okraje (bílý papír); obrázek s pozadím přes celou plochu bude silueta obdélník.
 - Vlastní obrázky zůstávají jen v tomto zařízení a do repozitáře nepatří: obrázky postav z her a filmů (např. Pokémoni) jsou chráněné autorským právem, takže je používej jen soukromě.
 - Nahrávky a vlastní obrázky se ukládají jen v tomto prohlížeči na tomto zařízení; záloha je neobsahuje.
 

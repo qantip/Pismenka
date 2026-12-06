@@ -10,23 +10,32 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="scene" aria-hidden="true"><img id="sceneBase" alt=""><svg id="sceneTop"></svg></div>
 <section id="home" class="screen">
   <h1>Písmenka</h1>
-  <p class="sub">Poslouchej a vyber správné písmenko nebo číslo.</p>
-  <button class="choice" data-mode="letters">Písmenka</button>
-  <button class="choice alt" data-mode="numbers">Čísla</button>
-  <div class="progress"></div>
+  <div class="status"><span class="hearts"></span><span class="progress"></span></div>
+  <div class="stage"><canvas id="sceneTop" aria-hidden="true"></canvas></div>
+  <div class="row modes">
+    <button class="choice" data-mode="letters" aria-label="Písmenka">ABC</button>
+    <button class="choice alt" data-mode="numbers" aria-label="Čísla">123</button>
+  </div>
+  <button id="lib" aria-label="Moje obrázky">🖼️</button>
   <button id="gear" aria-label="Pro rodiče (podržet)">⚙</button>
   <p class="hint">Pro rodiče: podrž ozubené kolečko.</p>
 </section>
 
 <section id="game" class="screen" hidden>
-  <header><button id="back" aria-label="Zpět">←</button><div class="progress"></div></header>
-  <button id="say" aria-label="Přehrát znovu">🔊</button>
-  <p id="msg" aria-live="polite"></p>
+  <header><button id="back" aria-label="Zpět">←</button><span class="hearts"></span><span class="progress"></span></header>
+  <div class="top"><button id="say" aria-label="Přehrát znovu">🔊</button><p id="msg" aria-live="polite"></p></div>
+  <div class="stage"></div>
   <div id="opts"></div>
 </section>
+
+<section id="library" class="screen" hidden>
+  <header><button id="lback" aria-label="Zpět">←</button><span class="libicon" aria-hidden="true">🖼️</span><span></span></header>
+  <div id="shelf"></div>
+</section>
+<div id="view" hidden><img id="viewImg" alt=""></div>
+<div id="lost" hidden><span>💔</span></div>
 
 <div id="fresh" hidden><p id="freshTitle"></p><div id="freshChar"></div><p class="hint">Ťukni pro pokračování</p></div>
 
